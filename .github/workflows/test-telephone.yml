@@ -1,5 +1,5 @@
 # Après chaque mise en ligne, ouvre le site publié dans Chrome au format téléphone
-# et vérifie que l'écran de jeu ne défile pas.
+# et vérifie que l'écran de jeu ne défile pas, puis fait la recette du Défi par cœur.
 name: Test téléphone
 on:
   workflow_run:
@@ -16,6 +16,8 @@ jobs:
           node-version: 22
       - run: npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
       - run: node tests/telephone.cjs
+      - run: node tests/par-coeur.cjs
+        if: always()
       - uses: actions/upload-artifact@v4
         if: always()
         with:

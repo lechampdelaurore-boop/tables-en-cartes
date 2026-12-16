@@ -15,6 +15,7 @@ Flashcards pour apprendre les tables de multiplication de 2 à 12.
 - Option pour ne travailler que les cartes pas encore acquises.
 - Écran « Mes cartes difficiles » : les cartes les plus souvent ratées, avec un entraînement ciblé.
 - Défi chrono : 1 minute pour trouver un maximum de réponses, avec un record par exercice et par mode.
+- Défi par cœur : une série de questions (20 par défaut, de 5 à 50) avec peu de temps pour chacune (12 secondes par défaut, de 5 à 20), pour répondre de mémoire sans calculer. Une barre se vide pendant la question, sans chiffres. Pas de réponse à temps = erreur : la bonne réponse s'affiche, puis la même opération revient 3 à 5 fois d'affilée en alternant le sens (6 × 7, 7 × 6…). Ces répétitions ne comptent ni dans la série ni dans les progrès.
 - Récompenses animées : étoiles, rebond de la carte et une créature (30 petits héros kawaii de fantasy : dragons, fées, chevalier, magicien, elfe, nain…) à chaque bonne réponse ; la carte secoue la tête en cas d'erreur. Sons et confettis pour les séries et les records. Tout se désactive avec l'option « Sons et animations ».
 - S'installe sur l'écran d'accueil d'un téléphone ou d'une tablette et fonctionne hors ligne.
 - Le bouton « 🏠 Mes applis » ramène à la page d'accueil de toutes les applis : https://lechampdelaurore-boop.github.io/
@@ -41,3 +42,4 @@ Le verso des cartes n'a ni bord ni bandeau près du trait de coupe : un petit d�
 - `imprimer.html` : les cartes à imprimer. Le PDF en est une impression avec le réglage à 0.
 
 - `tests/telephone.cjs` et `.github/workflows/test-telephone.yml` : après chaque mise en ligne, GitHub ouvre le site publié dans Chrome au format téléphone (7 tailles d'écran) et vérifie que l'écran de jeu « je tape » ne défile pas. Résultat et captures dans l'onglet Actions. Lancement local : `npm install --no-save playwright && node tests/telephone.cjs`.
+- `tests/par-coeur.cjs` : recette automatique du Défi par cœur sur le site en ligne (réglages, temps écoulé, répétitions, fin de série, progrès, écran éteint, 7 tailles en clair et sombre). Lancée par la même action. Lancement local : `node tests/par-coeur.cjs`.
