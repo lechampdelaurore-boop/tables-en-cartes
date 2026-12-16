@@ -140,6 +140,21 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .seg input:checked + span { background: var(--sun); color: var(--on-sun); box-shadow: 0 4px 0 var(--line); }
 .seg input:focus-visible + span { outline: 4px solid var(--accent); outline-offset: 3px; }
 
+.seg label.wide { grid-column: 1 / -1; }
+
+/* Défi par cœur : réglages du temps et du nombre de questions */
+.steppers { display: flex; flex-direction: column; gap: 10px; }
+.stepper { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.stepper .lbl { flex: 1; line-height: 1.2; }
+.stp {
+  flex: none; width: 46px; height: 46px; display: grid; place-items: center; cursor: pointer; padding: 0;
+  background: var(--surface2); color: var(--ink); border: 3px solid var(--line); border-radius: 50%; box-shadow: 0 3px 0 var(--line);
+  font-family: var(--display); font-weight: 700; font-size: 1.5rem; line-height: 1;
+}
+.stp:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--line); }
+.stp:disabled { opacity: .4; cursor: not-allowed; }
+.stepper output { flex: none; min-width: 3.4em; text-align: center; font-family: var(--display); font-weight: 700; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+
 .switches { display: flex; flex-direction: column; gap: 12px; }
 .switch { display: flex; align-items: center; gap: 12px; font-weight: 700; cursor: pointer; }
 .switch input {
@@ -178,6 +193,15 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .meter i { display: block; height: 100%; width: 0; background: var(--good); transition: width .3s; }
 .meter.low i { background: var(--bad); }
 .count { font-weight: 800; font-variant-numeric: tabular-nums; flex: none; min-width: 6.5em; text-align: right; }
+@media (max-width: 359px) { .count .wordy { display: none; } }
+
+/* Défi par cœur : barre du temps de la question, qui se vide sans chiffres.
+   Elle prend la place du message (vide pendant la question) : rien ne bouge sur petit écran. */
+.fbwrap { display: grid; }
+.fbwrap > * { grid-area: 1 / 1; }
+.qbar { align-self: center; height: 16px; background: var(--track); border: 3px solid var(--line); border-radius: 99px; overflow: hidden; }
+.qbar i { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left center; }
+.qbar.low i { background: var(--sun); }
 
 .scene { perspective: 1100px; }
 .card { display: grid; position: relative; transform-style: preserve-3d; transition: transform .5s cubic-bezier(.3, .8, .3, 1); cursor: pointer; min-height: 250px; }
@@ -391,11 +415,26 @@ body.playing .head { display: none; }
         <div class="seg" role="radiogroup" aria-label="Mode de jeu">
           <label><input type="radio" name="mode" value="flip" id="modeFlip"><span>Cartes à retourner</span></label>
           <label><input type="radio" name="mode" value="type" id="modeType"><span>Je tape la réponse</span></label>
+          <label class="wide"><input type="radio" name="mode" value="coeur" id="modeCoeur"><span>Défi par cœur<small>vite, sans calculer</small></span></label>
+        </div>
+        <div class="steppers" id="coeurSet" hidden>
+          <div class="stepper">
+            <span class="lbl" id="secLbl">Temps par question</span>
+            <button class="stp" type="button" data-stp="coeurSec" data-d="-1" aria-label="Moins de temps">−</button>
+            <output id="secVal" aria-labelledby="secLbl" aria-live="polite"></output>
+            <button class="stp" type="button" data-stp="coeurSec" data-d="1" aria-label="Plus de temps">+</button>
+          </div>
+          <div class="stepper">
+            <span class="lbl" id="nbLbl">Nombre de questions</span>
+            <button class="stp" type="button" data-stp="coeurNb" data-d="-5" aria-label="Moins de questions">−</button>
+            <output id="nbVal" aria-labelledby="nbLbl" aria-live="polite"></output>
+            <button class="stp" type="button" data-stp="coeurNb" data-d="5" aria-label="Plus de questions">+</button>
+          </div>
         </div>
         <div class="switches">
           <label class="switch" for="mix"><input type="checkbox" id="mix"><span>Parfois inverser (7 × 8 ou 8 × 7)</span></label>
           <label class="switch" for="fresh"><input type="checkbox" id="fresh"><span>Seulement les cartes pas encore acquises</span></label>
-          <label class="switch" for="timed"><input type="checkbox" id="timed"><span>Défi chrono : 1 minute pour trouver un maximum de réponses</span></label>
+          <label class="switch" for="timed" id="timedRow"><input type="checkbox" id="timed"><span>Défi chrono : 1 minute pour trouver un maximum de réponses</span></label>
           <label class="switch" for="fx"><input type="checkbox" id="fx"><span>Sons et animations</span></label>
         </div>
       </div>
@@ -440,7 +479,10 @@ body.playing .head { display: none; }
           <svg viewBox="0 0 100 100" id="buddyArt"></svg>
         </div>
       </div>
-      <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
+      <div class="fbwrap">
+        <div class="qbar" id="qbar" aria-hidden="true" hidden><i id="qbarFill"></i></div>
+        <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
+      </div>
       <div class="bottom">
       <div class="pad" id="pad" hidden>
         <div class="answer empty" id="answer" aria-live="polite" aria-label="Ta réponse">?</div>
@@ -495,11 +537,18 @@ body.playing .head { display: none; }
   var TABLES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
   var KINDS = ['mul', 'missing', 'div'];
   var TIME_LIMIT = 60000;
+  // Défi par cœur : temps par question (secondes) et nombre de questions, réglables.
+  var SEC_MIN = 5, SEC_MAX = 20, NB_MIN = 5, NB_MAX = 50;
 
-  var prefs = Object.assign({ tables: [2, 3, 4, 5], mode: 'flip', kind: 'mul', mix: true, fresh: false, timed: false, fx: true }, store.get('tec-prefs', {}));
+  var prefs = Object.assign({ tables: [2, 3, 4, 5], mode: 'flip', kind: 'mul', mix: true, fresh: false, timed: false, fx: true, coeurSec: 12, coeurNb: 20 }, store.get('tec-prefs', {}));
   if (!Array.isArray(prefs.tables)) prefs.tables = [2, 3, 4, 5];
   prefs.tables = prefs.tables.filter(function (t) { return TABLES.indexOf(t) >= 0; });
-  if (['flip', 'type'].indexOf(prefs.mode) < 0) prefs.mode = 'flip';
+  if (['flip', 'type', 'coeur'].indexOf(prefs.mode) < 0) prefs.mode = 'flip';
+  function clamp(v, lo, hi, d) { v = Math.round(+v); return isNaN(v) ? d : Math.min(hi, Math.max(lo, v)); }
+  prefs.coeurSec = clamp(prefs.coeurSec, SEC_MIN, SEC_MAX, 12);
+  prefs.coeurNb = clamp(Math.round(prefs.coeurNb / 5) * 5, NB_MIN, NB_MAX, 20);
+  // Les modes « je tape » et « Défi par cœur » utilisent le pavé numérique.
+  function typing() { return prefs.mode !== 'flip'; }
   if (KINDS.concat('mixed').indexOf(prefs.kind) < 0) prefs.kind = 'mul';
   var prog = store.get('tec-prog', {});
   if (!prog || typeof prog !== 'object') prog = {};
@@ -1179,13 +1228,23 @@ body.playing .head { display: none; }
     document.querySelectorAll('input[name="kind"]').forEach(function (r) { r.checked = r.value === prefs.kind; });
     document.querySelectorAll('input[name="mode"]').forEach(function (r) { r.checked = r.value === prefs.mode; });
     ['mix', 'fresh', 'timed', 'fx'].forEach(function (id) { $('#' + id).checked = !!prefs[id]; });
+    var coeur = prefs.mode === 'coeur';
+    $('#coeurSet').hidden = !coeur;
+    $('#timedRow').hidden = coeur;
+    $('#secVal').textContent = prefs.coeurSec + ' s';
+    $('#nbVal').textContent = prefs.coeurNb;
+    document.querySelectorAll('[data-stp]').forEach(function (b) {
+      var k = b.dataset.stp, d = +b.dataset.d;
+      var lo = k === 'coeurSec' ? SEC_MIN : NB_MIN, hi = k === 'coeurSec' ? SEC_MAX : NB_MAX;
+      b.disabled = d < 0 ? prefs[k] <= lo : prefs[k] >= hi;
+    });
 
     var count = buildDeck(prefs.tables).length;
     var best = store.get('tec-best', {})[bestKey()];
     var info;
     if (!prefs.tables.length) info = 'Choisis au moins une table pour commencer.';
     else if (!count) info = 'Bravo, toutes les cartes de ces tables sont acquises ! Décoche « Seulement les cartes pas encore acquises » pour les revoir.';
-    else info = count + (count > 1 ? ' cartes' : ' carte') + ' dans ce paquet' + (prefs.timed && best ? ' · record : ' + best : '');
+    else info = count + (count > 1 ? ' cartes' : ' carte') + ' dans ce paquet' + (prefs.timed && !coeur && best ? ' · record : ' + best : '');
     $('#startBtn').disabled = count === 0;
     $('#deckInfo').textContent = info;
   }
@@ -1209,6 +1268,15 @@ body.playing .head { display: none; }
   });
   ['mix', 'fresh', 'timed', 'fx'].forEach(function (id) {
     $('#' + id).addEventListener('change', function (e) { prefs[id] = e.target.checked; savePrefs(); renderSetup(); });
+  });
+
+  $('#coeurSet').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-stp]');
+    if (!b || b.disabled) return;
+    var k = b.dataset.stp;
+    prefs[k] = k === 'coeurSec' ? clamp(prefs[k] + (+b.dataset.d), SEC_MIN, SEC_MAX, 12) : clamp(prefs[k] + (+b.dataset.d), NB_MIN, NB_MAX, 20);
+    savePrefs(); renderSetup();
+    if (b.disabled) { var other = b.parentNode.querySelector('[data-stp]:not(:disabled)'); if (other) other.focus(); }
   });
 
   var resetTimer = null;
@@ -1253,25 +1321,132 @@ body.playing .head { display: none; }
   $('#hardBtn').addEventListener('click', function () { renderHard(); show('hard'); });
   $('#hardBack').addEventListener('click', function () { renderSetup(); show('setup'); });
   $('#hardPlay').addEventListener('click', function () {
-    startSession(hardDeck.map(function (h) { return makeCard(h.a, h.b); }), false);
+    var deck = hardDeck.map(function (h) { return makeCard(h.a, h.b); });
+    startSession(deck, false, prefs.mode === 'coeur', deck.length);
   });
 
   /* ---------- Séance ---------- */
   var S = null;
   var card = $('#card'), actions = $('#actions'), feedback = $('#feedback'), pad = $('#pad'), answerBox = $('#answer');
 
-  function clearTimer() { if (S && S.timer) { clearInterval(S.timer); S.timer = null; } }
+  function clearTimer() {
+    if (!S) return;
+    if (S.timer) { clearInterval(S.timer); S.timer = null; }
+    stopQTimer();
+  }
 
-  function startSession(deck, timed) {
+  // coeur : Défi par cœur (nb questions, un temps limité pour chacune).
+  function startSession(deck, timed, coeur, nb) {
     clearTimer();
     S = {
       queue: shuffle(deck.slice()), source: deck.slice(), total: deck.length,
       known: 0, tries: 0, streak: 0, missed: {}, phase: 'ask', lastOk: false, autoNext: false, typed: '',
-      timed: !!timed, endAt: 0, timer: null, done: false
+      timed: !!timed && !coeur, endAt: 0, timer: null, done: false,
+      coeur: !!coeur, nb: nb || prefs.coeurNb, asked: 0, rep: null, cur: null, last: null, qTimer: null, qEnd: 0, qDur: 0
     };
+    if (S.coeur) S.queue = [];
     show('play');
-    if (S.timed) showReady(); else showCard();
+    if (S.timed || S.coeur) showReady(); else showCard();
   }
+
+  /* ---------- Défi par cœur ---------- */
+  function swapped(c) { return { id: c.id, k: c.k, a: c.b, b: c.a, kind: c.kind }; }
+  // Tire la prochaine question nouvelle : paquet mélangé, repris si besoin, jamais deux fois la même opération à la suite.
+  function drawCard() {
+    if (!S.pool || !S.pool.length) {
+      S.pool = shuffle(S.source.map(function (c) { return prefs.mix && Math.random() < 0.5 ? swapped(c) : copyCard(c); }));
+    }
+    if (S.last && S.pool.length > 1 && S.pool[0].k === S.last.k) {
+      var j = 1 + Math.floor(Math.random() * (S.pool.length - 1));
+      var x = S.pool[0]; S.pool[0] = S.pool[j]; S.pool[j] = x;
+    }
+    if (S.last && S.pool.length === 1 && S.pool[0].k === S.last.k && S.source.length > 1) {
+      S.pool = S.pool.concat(shuffle(S.source.map(copyCard)));
+      return drawCard();
+    }
+    return S.pool.shift();
+  }
+  function coeurNext() {
+    var c;
+    if (S.rep) {
+      // Répétition : la même opération, dans l'autre sens que la dernière fois.
+      c = swapped(S.rep.last);
+      c.rep = S.rep.done + 1;
+      c.reps = S.rep.total;
+    } else {
+      if (S.asked >= S.nb) return finish();
+      c = drawCard();
+      S.asked += 1;
+    }
+    S.cur = c;
+    S.last = c;
+    if (S.rep) S.rep.last = c;
+    S.queue = [c];
+    showCard();
+  }
+  function newRepeats(from) { return { last: from, total: 3 + Math.floor(Math.random() * 3), done: 0 }; }
+  function coeurAfter(ok) {
+    var c = S.cur;
+    if (!c.rep) {
+      record(c.k, ok);
+      S.tries += 1;
+      if (ok) S.known += 1;
+      else { S.missed[c.id] = copyCard(c); S.rep = newRepeats(c); }
+    } else if (ok) {
+      S.rep.done += 1;
+      if (S.rep.done >= S.rep.total) S.rep = null;
+    } else {
+      S.rep = newRepeats(c);
+    }
+    coeurNext();
+  }
+  var qFill = $('#qbarFill');
+  function startQTimer() {
+    stopQTimer();
+    S.qDur = prefs.coeurSec * 1000;
+    S.qEnd = Date.now() + S.qDur;
+    $('#qbar').classList.remove('low');
+    qFill.style.transition = 'none';
+    qFill.style.transform = 'scaleX(1)';
+    void qFill.offsetWidth;
+    qFill.style.transition = 'transform ' + S.qDur + 'ms linear';
+    qFill.style.transform = 'scaleX(0)';
+    var sess = S;
+    S.qLow = setTimeout(function () { if (S === sess) $('#qbar').classList.add('low'); }, S.qDur * 0.75);
+    S.qTimer = setTimeout(function () { if (S === sess) timeUp(); }, S.qDur);
+  }
+  function stopQTimer() {
+    if (!S) return;
+    clearTimeout(S.qTimer); clearTimeout(S.qLow);
+    S.qTimer = S.qLow = null;
+    if (S.qEnd) {
+      var left = Math.max(0, Math.min(1, (S.qEnd - Date.now()) / S.qDur));
+      qFill.style.transition = 'none';
+      qFill.style.transform = 'scaleX(' + left + ')';
+      S.qEnd = 0;
+    }
+  }
+  function timeUp() {
+    if (!S || !S.coeur || S.done || S.phase !== 'ask') return;
+    stopQTimer();
+    qFill.style.transform = 'scaleX(0)';
+    var c = S.queue[0];
+    S.lastOk = false;
+    S.phase = 'revealed';
+    S.autoNext = false;
+    flip('ko');
+    feedback.textContent = 'Temps écoulé ! ' + solution(c) + '.';
+    feedback.className = 'feedback ko';
+    sound('ko');
+    oops();
+    renderActions();
+  }
+  // Écran éteint ou appli quittée pendant une question : elle repart de zéro au retour, sans compter faux.
+  document.addEventListener('visibilitychange', function () {
+    if (!S || !S.coeur || S.done || views.play.hidden || S.phase !== 'ask' || !S.cur) return;
+    if (document.visibilityState === 'hidden') { stopQTimer(); S.paused = true; }
+    else if (S.paused) { S.paused = false; S.typed = ''; renderAnswer(); startQTimer(); }
+  });
 
   function setCard(tag, front, back, ans, tip) {
     card.classList.add('noanim');
@@ -1295,8 +1470,16 @@ body.playing .head { display: none; }
   }
 
   function showReady() {
-    setCard('Défi chrono', 'Prêt ?', '', '', '');
-    feedback.textContent = 'Trouve un maximum de bonnes réponses en 1 minute.';
+    if (S.coeur) {
+      setCard('Défi par cœur', 'Prêt ?', '', '', '');
+      feedback.textContent = S.nb + ' questions, ' + prefs.coeurSec + ' secondes pour chacune. Réponds vite, sans calculer !';
+      qFill.style.transition = 'none';
+      qFill.style.transform = 'scaleX(1)';
+      $('#qbar').classList.remove('low');
+    } else {
+      setCard('Défi chrono', 'Prêt ?', '', '', '');
+      feedback.textContent = 'Trouve un maximum de bonnes réponses en 1 minute.';
+    }
     feedback.className = 'feedback';
     S.phase = 'ready';
     updateMeter(TIME_LIMIT);
@@ -1323,7 +1506,13 @@ body.playing .head { display: none; }
 
   function updateMeter(left) {
     var pct, meter = $('#meter');
-    if (S.timed) {
+    if (S.coeur) {
+      var n = Math.max(1, S.asked);
+      pct = Math.round((S.phase === 'ready' ? 0 : n) / S.nb * 100);
+      $('#count').innerHTML = S.phase === 'ready' ? '0 sur ' + S.nb : '<span class="wordy">Question </span>' + n + ' sur ' + S.nb;
+      meter.classList.remove('low');
+      meter.setAttribute('aria-label', 'Questions');
+    } else if (S.timed) {
       if (left === undefined) left = S.endAt ? Math.max(0, S.endAt - Date.now()) : TIME_LIMIT;
       pct = Math.round(left / TIME_LIMIT * 100);
       var sec = Math.ceil(left / 1000);
@@ -1347,7 +1536,8 @@ body.playing .head { display: none; }
     }
     var c = S.queue[0];
     var q = question(c);
-    setCard(c.kind === 'missing' ? 'Quel nombre manque ?' : 'Combien font…', q, c.kind === 'missing' ? q : q + ' =', answerOf(c), tipFor(c));
+    var tag = c.rep ? 'Encore une fois · ' + c.rep + ' sur ' + c.reps : c.kind === 'missing' ? 'Quel nombre manque ?' : 'Combien font…';
+    setCard(tag, q, c.kind === 'missing' ? q : q + ' =', answerOf(c), tipFor(c));
     feedback.textContent = '';
     feedback.className = 'feedback';
     S.phase = 'ask';
@@ -1355,29 +1545,33 @@ body.playing .head { display: none; }
     S.autoNext = false;
     updateMeter();
     renderActions();
+    if (S.coeur) startQTimer();
   }
 
   function renderActions() {
-    var typing = prefs.mode === 'type';
-    views.play.classList.toggle('typing', typing && S.phase !== 'ready');
-    pad.hidden = !typing || S.phase === 'ready';
+    var tp = typing();
+    views.play.classList.toggle('typing', tp && S.phase !== 'ready');
+    pad.hidden = !tp || S.phase === 'ready';
     pad.classList.toggle('away', S.phase === 'revealed' && !S.autoNext);
     pad.classList.toggle('locked', S.phase !== 'ask');
+    $('#qbar').hidden = !S.coeur || S.phase !== 'ask';
 
     var html = '';
     if (S.phase === 'ready') {
-      html = '<button class="btn primary big" type="button" data-act="go">Lancer le chrono (1 min)</button>';
-    } else if (!typing) {
+      html = S.coeur
+        ? '<button class="btn primary big" type="button" data-act="go">C\'est parti !</button>'
+        : '<button class="btn primary big" type="button" data-act="go">Lancer le chrono (1 min)</button>';
+    } else if (!tp) {
       html = S.phase === 'ask'
         ? '<button class="btn primary big" type="button" data-act="reveal">Montrer la réponse</button>'
         : '<button class="btn bad" type="button" data-act="review">À revoir</button><button class="btn good" type="button" data-act="know">Je le savais !</button>';
     } else if (!S.autoNext && S.phase === 'revealed') {
-      html = '<button class="btn primary big" type="button" data-act="next">Carte suivante</button>';
+      html = '<button class="btn primary big" type="button" data-act="next">' + (S.coeur ? 'J\'ai compris' : 'Carte suivante') + '</button>';
     }
     actions.innerHTML = html;
     actions.hidden = !html;
 
-    if (typing && S.phase === 'ask') {
+    if (tp && S.phase === 'ask') {
       renderAnswer();
       if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
     }
@@ -1390,7 +1584,7 @@ body.playing .head { display: none; }
     answerBox.classList.toggle('empty', !S.typed);
   }
   function typeKey(k) {
-    if (!S || S.phase !== 'ask' || prefs.mode !== 'type') return;
+    if (!S || S.phase !== 'ask' || !typing()) return;
     if (k === 'ok') { if (S.typed) check(S.typed); return; }
     if (k === 'del') S.typed = S.typed.slice(0, -1);
     else if (S.typed.length < 3) S.typed = (S.typed + k).replace(/^0+(?=\d)/, '');
@@ -1441,16 +1635,17 @@ body.playing .head { display: none; }
     var c = S.queue[0];
     var v = parseInt(raw, 10);
     if (isNaN(v)) return;
+    if (S.coeur) stopQTimer();
     S.lastOk = v === answerOf(c);
     S.phase = 'revealed';
-    S.autoNext = S.timed && S.lastOk;
+    S.autoNext = (S.timed || S.coeur) && S.lastOk;
     flip(S.lastOk ? 'ok' : 'ko');
     if (S.lastOk) {
       var yes = ['Bravo !', 'Exact !', 'Bien joué !', 'Oui, c\'est ça !'];
       feedback.textContent = yes[Math.floor(Math.random() * yes.length)];
       feedback.className = 'feedback ok';
     } else {
-      feedback.textContent = 'Pas tout à fait : tu as écrit ' + v + '. Cette carte reviendra.';
+      feedback.textContent = S.coeur ? 'Pas tout à fait : ' + solution(c) + '.' : 'Pas tout à fait : tu as écrit ' + v + '. Cette carte reviendra.';
       feedback.className = 'feedback ko';
     }
     sound(S.lastOk ? 'ok' : 'ko');
@@ -1459,21 +1654,21 @@ body.playing .head { display: none; }
     if (S.autoNext) {
       var sess = S, cur = c;
       setTimeout(function () {
-        if (S === sess && !S.done && S.queue[0] === cur && S.phase === 'revealed') know();
+        if (S === sess && !S.done && S.queue[0] === cur && S.phase === 'revealed') { if (S.coeur) coeurAfter(true); else know(); }
       }, 600);
     }
   }
 
-  card.addEventListener('click', function () { if (prefs.mode === 'flip') reveal(); });
+  card.addEventListener('click', function () { if (!typing()) reveal(); });
   actions.addEventListener('click', function (e) {
     var b = e.target.closest('[data-act]');
     if (!b) return;
     var act = b.dataset.act;
-    if (act === 'go') startClock();
+    if (act === 'go') { if (S.coeur) coeurNext(); else startClock(); }
     else if (act === 'reveal') reveal();
     else if (act === 'know') { sound('ok'); cheer(); know(); }
     else if (act === 'review') { oops(); review(); }
-    else if (act === 'next') { if (S.lastOk) know(); else review(); }
+    else if (act === 'next') { if (S.coeur) coeurAfter(S.lastOk); else if (S.lastOk) know(); else review(); }
   });
   // Le pavé ne prend pas le focus : Entrée reste réservée à « OK ».
   pad.addEventListener('mousedown', function (e) { e.preventDefault(); });
@@ -1482,7 +1677,7 @@ body.playing .head { display: none; }
     if (b) typeKey(b.dataset.key);
   });
   document.addEventListener('keydown', function (e) {
-    if (!S || views.play.hidden || prefs.mode !== 'type' || S.phase !== 'ask') return;
+    if (!S || views.play.hidden || !typing() || S.phase !== 'ask') return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (/^[0-9]$/.test(e.key)) typeKey(e.key);
     else if (e.key === 'Backspace') typeKey('del');
@@ -1510,14 +1705,17 @@ body.playing .head { display: none; }
         (isRecord ? (prev ? ' Nouveau record ! Avant : ' + prev + '.' : ' Premier record enregistré !') : (prev ? ' Ton record : ' + prev + '.' : ''));
       celebrate = isRecord;
     } else {
-      var first = S.total - missed.length;
-      var ratio = S.total ? first / S.total : 1;
+      var first = S.coeur ? S.known : S.total - missed.length;
+      var all = S.coeur ? S.tries : S.total;
+      var ratio = all ? first / all : 1;
       var stars = ratio >= 0.9 ? 3 : ratio >= 0.6 ? 2 : 1;
       var starHtml = '';
       for (var i = 1; i <= 3; i++) starHtml += '<span class="' + (i <= stars ? 'on' : '') + '">★</span>';
       $('#stars').innerHTML = starHtml;
       title = ['', 'Continue, ça vient !', 'Bien joué !', 'Superbe !'][stars];
-      text = first + ' carte' + (first > 1 ? 's' : '') + ' sur ' + S.total + ' du premier coup.';
+      text = S.coeur
+        ? first + ' sur ' + all + ' par cœur du premier coup.'
+        : first + ' carte' + (first > 1 ? 's' : '') + ' sur ' + S.total + ' du premier coup.';
       celebrate = stars === 3;
     }
     $('#stars').hidden = S.timed;
@@ -1538,16 +1736,16 @@ body.playing .head { display: none; }
     show('done');
     if (celebrate) { sound('win'); confetti(); }
   }
-  $('#againMiss').addEventListener('click', function () { startSession(S.retry.map(copyCard), false); });
+  $('#againMiss').addEventListener('click', function () { startSession(S.retry.map(copyCard), false, S.coeur, S.retry.length); });
   $('#againAll').addEventListener('click', function () {
     var deck = buildDeck(prefs.tables);
     if (!deck.length) { renderSetup(); show('setup'); return; }
-    startSession(deck, S.timed);
+    startSession(deck, S.timed, S.coeur, S.coeur ? prefs.coeurNb : 0);
   });
   $('#backBtn').addEventListener('click', function () { renderSetup(); show('setup'); });
   $('#startBtn').addEventListener('click', function () {
     var deck = buildDeck(prefs.tables);
-    if (deck.length) startSession(deck, prefs.timed);
+    if (deck.length) startSession(deck, prefs.timed, prefs.mode === 'coeur', prefs.coeurNb);
   });
 
   renderSetup();
